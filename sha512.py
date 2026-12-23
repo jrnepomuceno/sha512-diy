@@ -153,10 +153,12 @@ class SHA512:
             # Big sigma functions use different rotations to mix each word.
             big1 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
             choose = (e & f) ^ (~e & g)
-            t1 = (h + big1 + choose + constants[i] + w[i]) & mask
+            # Keep these intermediate sums unbounded. The values are reduced
+            # to 64 bits when they are placed into next_a and next_e below.
+            t1 = h + big1 + choose + constants[i] + w[i]
             big0 = ((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30)) ^ ((a >> 39) | (a << 25))
             majority = (a & b) ^ (a & c) ^ (b & c)
-            t2 = (big0 + majority) & mask
+            t2 = big0 + majority
             # Shift the working words and feed this round's results into a/e.
             next_a = (t1 + t2) & mask
             next_e = (d + t1) & mask
