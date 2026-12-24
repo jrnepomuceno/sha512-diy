@@ -27,13 +27,12 @@ Command line
 ============
 Run ``python3 MP1/sha512.py path/to/file`` from the project folder to print a
 file's digest. For the included sample, run
-``python3 MP1/sha512.py MP1/test_data/sha512_test_100MiB.txt``. In a terminal,
-a progress bar is shown while the file is read. Use ``--progress`` to force
-progress output when stderr is redirected, or ``--no-progress`` to hide it in
-a terminal. Add ``--debug`` to print per-function profiling statistics to
-stderr. The progress bar and profile both write to stderr. Use
-``--debug --progress`` to see both during one run. Profiling adds overhead, so
-use a normal run to measure regular speed.
+``python3 MP1/sha512.py MP1/test_data/sha512_test_100MiB.txt``. Progress output
+is off by default. Add ``--progress`` to show a progress bar while the file is
+read. Add ``--debug`` to print per-function profiling statistics to stderr.
+The progress bar and profile both write to stderr. Use ``--debug --progress``
+to see both during one run. Profiling adds overhead, so use a normal run to
+measure regular speed.
 
 To verify the result, hash the same file with a trusted SHA-512 program and
 compare the 128 hexadecimal characters. For example, macOS provides
@@ -254,7 +253,7 @@ def main() -> None:
     parser.add_argument(
         "--progress",
         action="store_true",
-        help="show hashing progress even when output is redirected",
+        help="show hashing progress on stderr",
     )
     parser.add_argument(
         "--no-progress",
@@ -267,7 +266,7 @@ def main() -> None:
         help="print per-function timing statistics to stderr",
     )
     args = parser.parse_args()
-    show_progress = args.progress or (sys.stderr.isatty() and not args.no_progress)
+    show_progress = args.progress and not args.no_progress
     start_time = time.perf_counter()
     if args.debug:
         backend = "Cython fixed-width" if _sha512_cy is not None else "Python"

@@ -20,6 +20,7 @@ committed is listed under **Unreleased**.
 - The Cython fixed-width compression extension hashed the same file under PyPy 3.12 in 14.471 seconds, with the same digest.
 - Cython measured about 4.7× faster than pure Python under PyPy and 9.2× faster than pure Python under CPython in these runs.
 - Batched compression so one Cython call processes every complete block in an input chunk. Runtime fell from 14.471 seconds to 0.473 seconds with progress hidden, with a repeat run at 0.477 seconds. The user's terminal run with progress shown took 0.716 seconds. All digests matched `shasum -a 512`.
+- Progress-bar display is now off by default and enabled explicitly with `--progress`.
 - Batched Cython measured about 30.6× faster than the earlier Cython version, 142× faster than pure Python under PyPy, and 282× faster than pure Python under CPython in these local runs.
 - These are single local measurements and can vary by machine and system load.
 

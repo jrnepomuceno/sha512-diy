@@ -37,7 +37,7 @@ From inside `MP1`:
 python3 sha512.py test_data/sha512_test_100MiB.txt
 ```
 
-The command prints the digest, file path, and elapsed runtime. In a terminal it also shows a progress bar. Use `--progress` to force the bar when stderr is redirected, or `--no-progress` to hide it.
+The command prints the digest, file path, and elapsed runtime. Progress is off by default. Add `--progress` to show the bar, including when stderr is redirected. `--no-progress` explicitly hides it.
 
 To force the bar explicitly, run:
 
@@ -130,11 +130,11 @@ Both interpreters hashed the complete 100 MiB test file and produced the referen
 | PyPy 3.12 | Cython fixed-width, batched blocks, progress hidden | 0.473 seconds |
 | PyPy 3.12 | Cython fixed-width, batched blocks, progress shown | 0.716 seconds |
 
-PyPy completed the pure Python run in about half the CPython time. The 0.716-second result was reported from a terminal run with progress shown. The 0.473-second run and its 0.477-second repeat hid progress. These are local measurements from the same machine, and output mode and system load can affect elapsed time. `cProfile` debug runs are slower and are not used for this comparison.
+PyPy completed the pure Python run in about half the CPython time. The 0.716-second result was reported from a terminal run with progress shown. No-progress runs measured 0.473 and 0.477 seconds in my runs and 0.545 seconds in the user's run. These are local measurements from the same machine, and output mode and system load can affect elapsed time. `cProfile` debug runs are slower and are not used for this comparison.
 
 ### Batched Cython compression
 
-The first Cython version crossed from Python into the extension once per 128-byte block. The revised version sends all complete blocks in each 1 MiB input chunk through one Cython call and parses the block words directly from a memoryview. The 100 MiB runtime fell from **14.471 seconds** to **0.473 seconds** with progress hidden. A repeat run took **0.477 seconds**. A terminal run with progress shown took **0.716 seconds**. All runs produced the same digest as the pure Python versions and `shasum`.
+The first Cython version crossed from Python into the extension once per 128-byte block. The revised version sends all complete blocks in each 1 MiB input chunk through one Cython call and parses the block words directly from a memoryview. The 100 MiB runtime fell from **14.471 seconds** to **0.473 seconds** with progress hidden. A repeat run took **0.477 seconds**, and a user run without progress took **0.545 seconds**. A terminal run with progress shown took **0.716 seconds**. All runs produced the same digest as the pure Python versions and `shasum`.
 
 The batched version was about **30.6× faster** than the earlier Cython version, **142× faster** than pure Python on PyPy, and **282× faster** than pure Python on CPython in these local runs. The compiled function uses fixed-width `uint64_t` values for the schedule and round arithmetic. The pure Python implementation remains available as a fallback.
 
