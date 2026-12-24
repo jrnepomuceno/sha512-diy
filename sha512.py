@@ -30,7 +30,8 @@ file's digest. For the included sample, run
 ``python3 MP1/sha512.py MP1/test_data/sha512_test_100MiB.txt``. In a terminal,
 a progress bar is shown while the file is read. Use ``--progress`` to force
 progress output when stderr is redirected, or ``--no-progress`` to hide it in
-a terminal.
+a terminal. Add ``--debug`` to print per-function profiling statistics to
+stderr. Profiling adds overhead, so use a normal run to measure regular speed.
 
 To verify the result, hash the same file with a trusted SHA-512 program and
 compare the 128 hexadecimal characters. For example, macOS provides
@@ -43,7 +44,9 @@ message schedule, compression rounds, buffering, and padding.
 """
 
 import argparse
+import cProfile
 import os
+import pstats
 import struct
 import sys
 import time
@@ -164,6 +167,7 @@ class SHA512:
             next_e = (d + t1) & mask
             h, g, f, e, d, c, b, a = g, f, e, next_e, c, b, a, next_a
 
+
         # Add the round result back into the running state modulo 2**64.
         old_state = self._state
         self._state = [
@@ -240,10 +244,22 @@ def main() -> None:
         action="store_true",
         help="hide the progress bar",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print per-function timing statistics to stderr",
+    )
     args = parser.parse_args()
     show_progress = args.progress or (sys.stderr.isatty() and not args.no_progress)
     start_time = time.perf_counter()
-    print(f"{hash_file(args.file, show_progress=show_progress)}  {args.file}")
+    if args.debug:
+        profiler = cProfile.Profile()
+        digest = profiler.runcall(hash_file, args.file, show_progress=show_progress)
+        print("\nFunction timing breakdown (profiled run):", file=sys.stderr)
+        pstats.Stats(profiler, stream=sys.stderr).strip_dirs().sort_stats("cumulative").print_stats()
+    else:
+        digest = hash_file(args.file, show_progress=show_progress)
+    print(f"{digest}  {args.file}")
     elapsed = time.perf_counter() - start_time
     print(f"Runtime: {elapsed:.3f} seconds")
 

@@ -9,6 +9,22 @@ This project implements SHA-512 directly in Python and includes a 100 MiB text f
 
 ## Run it
 
+The project metadata is in `pyproject.toml`. The implementation uses only the Python standard library. `requirements.txt` documents that no third-party runtime packages are needed. `.python-version` selects PyPy 3.12 for uv. PyPy is an interpreter, so it is installed separately from pip requirements. On macOS with Homebrew, install it with `brew install pypy3.12`.
+
+Run through uv from inside `MP1`. uv uses the interpreter selected in `.python-version`:
+
+```bash
+uv run python sha512.py test_data/sha512_test_100MiB.txt
+```
+
+To build a distributable wheel and source archive:
+
+```bash
+uv build
+```
+
+After installing the built package, the command-line entry point is `mp1-sha512`.
+
 From the parent `Masters` folder:
 
 ```bash
@@ -22,6 +38,16 @@ python3 sha512.py test_data/sha512_test_100MiB.txt
 ```
 
 The command prints the digest, file path, and elapsed runtime. In a terminal it also shows a progress bar. Use `--progress` to force the bar when stderr is redirected, or `--no-progress` to hide it.
+
+Add `--debug` to print a `cProfile` breakdown by function to stderr. The table includes direct time (`tottime`) and cumulative time (`cumtime`), which includes time in functions called by that function. Profiling adds overhead, so use a regular run for normal runtime measurements.
+
+For example, to inspect function costs on the included file, run this from inside `MP1`:
+
+```bash
+python3 sha512.py --debug test_data/sha512_test_100MiB.txt
+```
+
+Sort the report by `cumtime` to see which functions account for the most total time. Use `tottime` to find functions with high direct cost, excluding their child calls.
 
 To compare the digest with macOS's SHA-512 utility:
 
@@ -63,13 +89,35 @@ The rotate operations were inlined in `_compress()` to avoid Python helper-funct
 
 The round's intermediate `T1` and `T2` values now remain unmasked until the updated state words are assigned. Those state assignments still reduce values modulo 2^64, as required by SHA-512. The same 1 MiB timing changed from 1.393 seconds to 1.349 seconds.
 
+### Timing summary
+
+All figures below are for the same 1 MiB input. Each step was measured locally as a single run, so small differences may be affected by normal timing variation.
+
+| Version | Change | Runtime | Improvement from previous step | Improvement from baseline |
+| --- | --- | ---: | ---: | ---: |
+| Baseline | Before compression-loop optimizations | 1.972 s | — | — |
+| Step 1 | Inline rotations and simplify state updates | 1.406 s | 0.566 s (28.7%) | 0.566 s (28.7%) |
+| Step 2 | Add `struct` conversion and memoryview block slices | 1.393 s | 0.013 s (0.9%) | 0.579 s (29.4%) |
+| Step 3 | Defer masks for intermediate round sums | 1.349 s | 0.044 s (3.2%) | 0.623 s (31.6%) |
+
 ## Verification and performance notes
 
 Known-answer checks for the empty message and `abc`, plus checks for 1,000 bytes and a 1 MiB sample from the included text file, matched Python's `hashlib.sha512` reference.
 
-The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB implementation-versus-reference comparison has not yet been recorded as completed.
+The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB test was later verified against macOS `shasum -a 512`.
 
 Pure Python remains much slower than native SHA-512 implementations. The main cost is the large number of interpreted operations in the 80-round compression loop. The optimizations above reduce some Python overhead while keeping the SHA-512 algorithm implemented in this project.
+
+### CPython and PyPy comparison
+
+Both interpreters hashed the complete 100 MiB test file and produced the reference digest `025f7a953a847beae7ff6a97a5e904f777a39e08680526c25e4df92cd678762ab8c30d90ddb462b09a571e4beb34d428b141e2c94e9abc9639aac37afc7cccf8`.
+
+| Interpreter | Runtime |
+| --- | ---: |
+| CPython | 133.217 seconds |
+| PyPy 3.12 | 67.389 seconds |
+
+PyPy completed this run in about half the CPython time. These are single local measurements on the same machine. `cProfile` debug runs are slower and are not used for this comparison.
 
 ## References
 

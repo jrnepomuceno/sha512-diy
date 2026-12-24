@@ -1,0 +1,2 @@
+# No third-party runtime dependencies. Python standard library only.
+# PyPy 3.12 is selected by .python-version and must be installed separately.
