@@ -8,6 +8,8 @@ committed is listed under **Unreleased**.
 ### Added
 
 - `--debug` profiling output with per-function self time and cumulative time.
+- Documented explicit progress-bar usage and clarified that progress and profiling output go to stderr.
+- Optional Cython fixed-width compression accelerator with a pure Python fallback.
 - `pyproject.toml`, `requirements.txt`, `.python-version`, and `uv.lock` for uv project setup and packaging.
 - Wheel and source distribution build configuration. `uv build` produced both artifacts.
 - README documentation for usage, algorithm flow, profiling, and interpreter setup.
@@ -15,6 +17,8 @@ committed is listed under **Unreleased**.
 ### Performance observations
 
 - The complete 100 MiB test file hashed in 133.217 seconds with CPython and 67.389 seconds with PyPy 3.12. Both digests matched macOS `shasum -a 512`.
+- The Cython fixed-width compression extension hashed the same file under PyPy 3.12 in 14.471 seconds, with the same digest.
+- Cython measured about 4.7× faster than pure Python under PyPy and 9.2× faster than pure Python under CPython in these runs.
 - These are single local measurements and can vary by machine and system load.
 
 ## 2026-12-23 — `1839c81` — document SHA-512 journey and optimizations

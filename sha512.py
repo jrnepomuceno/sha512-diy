@@ -31,7 +31,9 @@ file's digest. For the included sample, run
 a progress bar is shown while the file is read. Use ``--progress`` to force
 progress output when stderr is redirected, or ``--no-progress`` to hide it in
 a terminal. Add ``--debug`` to print per-function profiling statistics to
-stderr. Profiling adds overhead, so use a normal run to measure regular speed.
+stderr. The progress bar and profile both write to stderr. Use
+``--debug --progress`` to see both during one run. Profiling adds overhead, so
+use a normal run to measure regular speed.
 
 To verify the result, hash the same file with a trusted SHA-512 program and
 compare the 128 hexadecimal characters. For example, macOS provides
@@ -50,6 +52,12 @@ import pstats
 import struct
 import sys
 import time
+
+try:
+    import _sha512_cy
+except ImportError:
+    # Running directly from source remains supported without a C compiler.
+    _sha512_cy = None
 
 # SHA-512 words are 64 bits wide. AND with MASK keeps sums within 64 bits,
 # which is the same as reducing a number modulo 2**64.
@@ -132,6 +140,10 @@ class SHA512:
         return self
 
     def _compress(self, block: bytes) -> None:
+        if _sha512_cy is not None:
+            self._state = list(_sha512_cy.compress(self._state, block))
+            return
+
         # SHA-512 reads each group of 8 bytes as one big-endian 64-bit word.
         # A block starts with 16 words, then the schedule is expanded to 80.
         # struct.unpack reads all sixteen big-endian 64-bit words in C.
@@ -253,6 +265,8 @@ def main() -> None:
     show_progress = args.progress or (sys.stderr.isatty() and not args.no_progress)
     start_time = time.perf_counter()
     if args.debug:
+        backend = "Cython fixed-width" if _sha512_cy is not None else "Python"
+        print(f"Compression backend: {backend}", file=sys.stderr)
         profiler = cProfile.Profile()
         digest = profiler.runcall(hash_file, args.file, show_progress=show_progress)
         print("\nFunction timing breakdown (profiled run):", file=sys.stderr)

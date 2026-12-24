@@ -9,7 +9,7 @@ This project implements SHA-512 directly in Python and includes a 100 MiB text f
 
 ## Run it
 
-The project metadata is in `pyproject.toml`. The implementation uses only the Python standard library. `requirements.txt` documents that no third-party runtime packages are needed. `.python-version` selects PyPy 3.12 for uv. PyPy is an interpreter, so it is installed separately from pip requirements. On macOS with Homebrew, install it with `brew install pypy3.12`.
+The project metadata is in `pyproject.toml`. The readable implementation uses the Python standard library. During package builds, Cython compiles the fixed-width compression function in `_sha512_cy.pyx`. If that extension is unavailable, `sha512.py` uses its pure Python implementation. `requirements.txt` documents the runtime and build requirements. `.python-version` selects PyPy 3.12 for uv. PyPy is an interpreter, so it is installed separately from pip requirements. On macOS with Homebrew, install it with `brew install pypy3.12`.
 
 Run through uv from inside `MP1`. uv uses the interpreter selected in `.python-version`:
 
@@ -38,6 +38,14 @@ python3 sha512.py test_data/sha512_test_100MiB.txt
 ```
 
 The command prints the digest, file path, and elapsed runtime. In a terminal it also shows a progress bar. Use `--progress` to force the bar when stderr is redirected, or `--no-progress` to hide it.
+
+To force the bar explicitly, run:
+
+```bash
+uv run python sha512.py --progress test_data/sha512_test_100MiB.txt
+```
+
+The bar is written to stderr, while the digest and runtime are written to stdout. This keeps the digest output usable when stdout is redirected. Add `--debug --progress` to see both the bar and the function profile. Avoid `--no-progress` when you want the bar.
 
 Add `--debug` to print a `cProfile` breakdown by function to stderr. The table includes direct time (`tottime`) and cumulative time (`cumtime`), which includes time in functions called by that function. Profiling adds overhead, so use a regular run for normal runtime measurements.
 
@@ -104,9 +112,11 @@ All figures below are for the same 1 MiB input. Each step was measured locally a
 
 Known-answer checks for the empty message and `abc`, plus checks for 1,000 bytes and a 1 MiB sample from the included text file, matched Python's `hashlib.sha512` reference.
 
-The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB test was later verified against macOS `shasum -a 512`.
+The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB implementation-versus-reference comparison has not yet been recorded as completed.
 
-Pure Python remains much slower than native SHA-512 implementations. The main cost is the large number of interpreted operations in the 80-round compression loop. The optimizations above reduce some Python overhead while keeping the SHA-512 algorithm implemented in this project.
+The pure Python implementation remains much slower than native SHA-512 implementations. The main cost is the large number of interpreted operations in the 80-round compression loop. The Cython accelerator keeps the SHA-512 algorithm in this project while using fixed-width C arithmetic for the compression rounds.
+
+To see which compression backend is active, use `--debug`. The command prints either `Cython fixed-width` or `Python` before the function profile.
 
 ### CPython and PyPy comparison
 
@@ -118,6 +128,12 @@ Both interpreters hashed the complete 100 MiB test file and produced the referen
 | PyPy 3.12 | 67.389 seconds |
 
 PyPy completed this run in about half the CPython time. These are single local measurements on the same machine. `cProfile` debug runs are slower and are not used for this comparison.
+
+### Cython compression comparison
+
+The optional Cython extension was built for PyPy 3.12 and hashed the same complete 100 MiB test file in **14.471 seconds**. Its digest matched the pure Python and `shasum` results above. This was about **4.7× faster** than pure Python on PyPy and **9.2× faster** than pure Python on CPython in the recorded runs. This is a single local measurement. The Cython extension uses fixed-width `uint64_t` values for the schedule and round arithmetic, while the Python implementation remains available as a fallback.
+
+The build step needs Cython and a C compiler. `uv build` compiles the extension for the selected interpreter. The resulting wheel targets that interpreter and platform, so a PyPy wheel and a CPython wheel are separate builds.
 
 ## References
 

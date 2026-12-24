@@ -1,2 +1,6 @@
 .venv/
 __pycache__/
+build/
+*.egg-info/
+*.so
+_sha512_cy.c

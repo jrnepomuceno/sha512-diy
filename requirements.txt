@@ -1,2 +1,5 @@
 # No third-party runtime dependencies. Python standard library only.
-# PyPy 3.12 is selected by .python-version and must be installed separately.
+# Build requirement for the optional compiled compression accelerator.
+Cython>=3.0
+# Optional interpreter: PyPy 3.12, selected by .python-version for uv.
+# Install PyPy separately because pip requirements install packages, not interpreters.

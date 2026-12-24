@@ -1,0 +1,1 @@
+include _sha512_cy.pyx
