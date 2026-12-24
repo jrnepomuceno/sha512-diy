@@ -75,6 +75,49 @@ cdef void _compress_words(uint64_t state[8], uint64_t w[80]) noexcept nogil:
     state[7] += h
 
 
+cdef void _compress_many_bytes(
+    uint64_t state[8],
+    uint64_t w[80],
+    const unsigned char[:] data,
+    Py_ssize_t data_length,
+) noexcept nogil:
+    cdef Py_ssize_t block_offset, byte_offset
+    cdef int i
+
+    for block_offset in range(0, data_length, 128):
+        # Parse each 8-byte group directly from the chunk without making a
+        # Python bytes slice or calling struct.unpack for every block.
+        for i in range(16):
+            byte_offset = block_offset + i * 8
+            w[i] = (
+                (<uint64_t>data[byte_offset] << 56)
+                | (<uint64_t>data[byte_offset + 1] << 48)
+                | (<uint64_t>data[byte_offset + 2] << 40)
+                | (<uint64_t>data[byte_offset + 3] << 32)
+                | (<uint64_t>data[byte_offset + 4] << 24)
+                | (<uint64_t>data[byte_offset + 5] << 16)
+                | (<uint64_t>data[byte_offset + 6] << 8)
+                | <uint64_t>data[byte_offset + 7]
+            )
+        _compress_words(state, w)
+
+
+def compress_many(state, data):
+    """Compress a multiple-of-128-byte buffer in one Python-to-C call."""
+    cdef uint64_t state_words[8]
+    cdef uint64_t schedule[80]
+    cdef const unsigned char[:] data_view = data
+    cdef int i
+
+    for i in range(8):
+        state_words[i] = state[i]
+
+    with nogil:
+        _compress_many_bytes(state_words, schedule, data_view, data_view.shape[0])
+
+    return tuple(state_words[i] for i in range(8))
+
+
 def compress(state, block):
     """Compress one 128-byte block and return the new eight-word state."""
     cdef uint64_t state_words[8]

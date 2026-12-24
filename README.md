@@ -112,26 +112,31 @@ All figures below are for the same 1 MiB input. Each step was measured locally a
 
 Known-answer checks for the empty message and `abc`, plus checks for 1,000 bytes and a 1 MiB sample from the included text file, matched Python's `hashlib.sha512` reference.
 
-The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB implementation-versus-reference comparison has not yet been recorded as completed.
+The timing figures above were measured on the same environment using the first 1 MiB of the included test file. They are local comparison measurements, not a general benchmark. The complete 100 MiB file was also hashed and compared with macOS `shasum -a 512`.
 
 The pure Python implementation remains much slower than native SHA-512 implementations. The main cost is the large number of interpreted operations in the 80-round compression loop. The Cython accelerator keeps the SHA-512 algorithm in this project while using fixed-width C arithmetic for the compression rounds.
 
 To see which compression backend is active, use `--debug`. The command prints either `Cython fixed-width` or `Python` before the function profile.
 
-### CPython and PyPy comparison
+### 100 MiB runtime comparison
 
 Both interpreters hashed the complete 100 MiB test file and produced the reference digest `025f7a953a847beae7ff6a97a5e904f777a39e08680526c25e4df92cd678762ab8c30d90ddb462b09a571e4beb34d428b141e2c94e9abc9639aac37afc7cccf8`.
 
-| Interpreter | Runtime |
-| --- | ---: |
-| CPython | 133.217 seconds |
-| PyPy 3.12 | 67.389 seconds |
+| Interpreter | Compression backend | Runtime |
+| --- | --- | ---: |
+| CPython | Pure Python | 133.217 seconds |
+| PyPy 3.12 | Pure Python | 67.389 seconds |
+| PyPy 3.12 | Cython fixed-width, one block per call | 14.471 seconds |
+| PyPy 3.12 | Cython fixed-width, batched blocks, progress hidden | 0.473 seconds |
+| PyPy 3.12 | Cython fixed-width, batched blocks, progress shown | 0.716 seconds |
 
-PyPy completed this run in about half the CPython time. These are single local measurements on the same machine. `cProfile` debug runs are slower and are not used for this comparison.
+PyPy completed the pure Python run in about half the CPython time. The 0.716-second result was reported from a terminal run with progress shown. The 0.473-second run and its 0.477-second repeat hid progress. These are local measurements from the same machine, and output mode and system load can affect elapsed time. `cProfile` debug runs are slower and are not used for this comparison.
 
-### Cython compression comparison
+### Batched Cython compression
 
-The optional Cython extension was built for PyPy 3.12 and hashed the same complete 100 MiB test file in **14.471 seconds**. Its digest matched the pure Python and `shasum` results above. This was about **4.7× faster** than pure Python on PyPy and **9.2× faster** than pure Python on CPython in the recorded runs. This is a single local measurement. The Cython extension uses fixed-width `uint64_t` values for the schedule and round arithmetic, while the Python implementation remains available as a fallback.
+The first Cython version crossed from Python into the extension once per 128-byte block. The revised version sends all complete blocks in each 1 MiB input chunk through one Cython call and parses the block words directly from a memoryview. The 100 MiB runtime fell from **14.471 seconds** to **0.473 seconds** with progress hidden. A repeat run took **0.477 seconds**. A terminal run with progress shown took **0.716 seconds**. All runs produced the same digest as the pure Python versions and `shasum`.
+
+The batched version was about **30.6× faster** than the earlier Cython version, **142× faster** than pure Python on PyPy, and **282× faster** than pure Python on CPython in these local runs. The compiled function uses fixed-width `uint64_t` values for the schedule and round arithmetic. The pure Python implementation remains available as a fallback.
 
 The build step needs Cython and a C compiler. `uv build` compiles the extension for the selected interpreter. The resulting wheel targets that interpreter and platform, so a PyPy wheel and a CPython wheel are separate builds.
 

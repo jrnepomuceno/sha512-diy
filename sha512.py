@@ -132,10 +132,15 @@ class SHA512:
         data = bytes(self._buffer) + data
         complete_length = len(data) - (len(data) % BLOCK_SIZE)
         data_view = memoryview(data)
-        for offset in range(0, complete_length, BLOCK_SIZE):
-            # A memoryview slice refers to the original bytes without copying
-            # a new 128-byte object for every block.
-            self._compress(data_view[offset:offset + BLOCK_SIZE])
+        if _sha512_cy is not None and complete_length:
+            # Send all whole blocks from this input chunk through one Cython
+            # call rather than crossing the Python/C boundary per block.
+            self._state = list(_sha512_cy.compress_many(self._state, data_view[:complete_length]))
+        else:
+            for offset in range(0, complete_length, BLOCK_SIZE):
+                # A memoryview slice refers to the original bytes without copying
+                # a new 128-byte object for every block.
+                self._compress(data_view[offset:offset + BLOCK_SIZE])
         self._buffer = bytearray(data[complete_length:])
         return self
 
