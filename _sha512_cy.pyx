@@ -109,6 +109,11 @@ def compress_many(state, data):
     cdef const unsigned char[:] data_view = data
     cdef int i
 
+    # The unchecked C loop below reads complete 128-byte blocks. Reject bad
+    # lengths before releasing the GIL so it cannot read beyond the buffer.
+    if data_view.shape[0] % 128 != 0:
+        raise ValueError("data length must be a multiple of 128 bytes")
+
     for i in range(8):
         state_words[i] = state[i]
 

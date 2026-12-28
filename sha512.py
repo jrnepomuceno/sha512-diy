@@ -123,7 +123,9 @@ class SHA512:
     def update(self, data: bytes) -> "SHA512":
         # Count only the original message bytes. Padding is added later and
         # must not be included in the length encoded at the end.
-        data = bytes(data)
+        # memoryview accepts bytes-like inputs while rejecting values such as
+        # integers that bytes(value) would silently turn into zero bytes.
+        data = memoryview(data).tobytes()
         self._length = (self._length + len(data) * 8) & ((1 << 128) - 1)
 
         # Join any previous leftover bytes with this input. Compress every
@@ -218,6 +220,11 @@ class SHA512:
 
 def hash_file(path: str, chunk_size: int = 1024 * 1024, show_progress: bool = False) -> str:
     """Hash a file using bounded memory and return its hexadecimal digest."""
+    if not isinstance(chunk_size, int) or isinstance(chunk_size, bool):
+        raise TypeError("chunk_size must be an integer")
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be greater than zero")
+
     hasher = SHA512()
     total_size = os.path.getsize(path)  # Used to calculate progress percentage.
     processed = 0

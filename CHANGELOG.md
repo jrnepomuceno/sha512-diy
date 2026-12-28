@@ -5,6 +5,16 @@ committed is listed under **Unreleased**.
 
 ## Unreleased
 
+### Fixed
+
+- Reject nonpositive file chunk sizes instead of silently returning the empty digest or reading the whole file at once.
+- Reject non-bytes input to `SHA512.update()` instead of converting integers to zero-filled bytes.
+- Validate Cython batch lengths before the bounds-check-free block loop.
+
+### Tests
+
+- Added standard-library `unittest` coverage for known digests, incremental bytes-like input, file hashing, invalid inputs, and Cython block alignment.
+
 ### Added
 
 - `--debug` profiling output with per-function self time and cumulative time.

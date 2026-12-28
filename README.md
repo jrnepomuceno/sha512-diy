@@ -23,6 +23,12 @@ To build a distributable wheel and source archive:
 uv build
 ```
 
+Run the unit tests after setup or a rebuild with:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
+
 After installing the built package, the command-line entry point is `mp1-sha512`.
 
 From the parent `Masters` folder:
@@ -74,6 +80,8 @@ The two 128-character hexadecimal digests should match. `shasum` is a reference 
 5. `hexdigest()` formats the resulting 64-byte digest as 128 hexadecimal characters.
 
 The initial state and round constants are calculated from prime roots using integer arithmetic. The source comments explain the implementation details alongside the code.
+
+`SHA512.update()` accepts bytes-like input and rejects non-bytes values. `hash_file()` requires a positive integer chunk size. The Cython batch function checks that its input length is block-aligned before processing it.
 
 ## Development journey
 
