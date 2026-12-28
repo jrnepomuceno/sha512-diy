@@ -145,7 +145,7 @@ class SHA512:
         self._buffer = bytearray(data[complete_length:])
         return self
 
-    def _compress(self, block: bytes) -> None:
+    def _compress(self, block: bytes | memoryview) -> None:
         if _sha512_cy is not None:
             self._state = list(_sha512_cy.compress(self._state, block))
             return
