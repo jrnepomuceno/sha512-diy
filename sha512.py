@@ -58,11 +58,9 @@ except ImportError:
     # Running directly from source remains supported without a C compiler.
     _sha512_cy = None
 
-# SHA-512 words are 64 bits wide. AND with MASK keeps sums within 64 bits,
-# which is the same as reducing a number modulo 2**64.
+# Keep SHA-512 word arithmetic modulo 2**64.
 MASK = (1 << 64) - 1
 
-# 1024 bits / 8 bits per byte = 128 bytes in each message block.
 BLOCK_SIZE = 128
 
 
@@ -93,10 +91,7 @@ def _primes(count: int) -> list[int]:
     return result
 
 
-# SHA-512 defines its initial state and round constants from prime roots.
-# The fractional parts of sqrt(first 8 primes) give the initial state.
-# The fractional parts of cbrt(first 80 primes) give the 80 round constants.
-# Shifting by 64 fractional bits and masking removes each integer part.
+# Derive the initial state and round constants from prime-root fractions.
 _P = _primes(80)
 _IV = tuple(_nth_root_floor(p << 128, 2) & MASK for p in _P[:8])
 _K = tuple((_nth_root_floor(p << 192, 3) & MASK) for p in _P)
@@ -116,20 +111,16 @@ class SHA512:
     """
 
     def __init__(self) -> None:
-        self._state = list(_IV)  # The eight 64-bit starting state words.
-        self._buffer = bytearray()  # At most 127 message bytes between calls.
-        self._length = 0  # Original message length in bits, modulo 2**128.
+        self._state = list(_IV)
+        self._buffer = bytearray()  # Incomplete block, at most 127 bytes.
+        self._length = 0  # Original message length in bits.
 
     def update(self, data: bytes) -> "SHA512":
-        # Count only the original message bytes. Padding is added later and
-        # must not be included in the length encoded at the end.
-        # memoryview accepts bytes-like inputs while rejecting values such as
-        # integers that bytes(value) would silently turn into zero bytes.
+        # Accept bytes-like inputs while rejecting integers and other values.
         data = memoryview(data).tobytes()
         self._length = (self._length + len(data) * 8) & ((1 << 128) - 1)
 
-        # Join any previous leftover bytes with this input. Compress every
-        # complete 128-byte block and keep the final incomplete piece.
+        # Combine leftovers with this chunk and retain any incomplete block.
         data = bytes(self._buffer) + data
         complete_length = len(data) - (len(data) % BLOCK_SIZE)
         data_view = memoryview(data)
@@ -139,8 +130,7 @@ class SHA512:
             self._state = list(_sha512_cy.compress_many(self._state, data_view[:complete_length]))
         else:
             for offset in range(0, complete_length, BLOCK_SIZE):
-                # A memoryview slice refers to the original bytes without copying
-                # a new 128-byte object for every block.
+                # Avoid copying each 128-byte block.
                 self._compress(data_view[offset:offset + BLOCK_SIZE])
         self._buffer = bytearray(data[complete_length:])
         return self
@@ -150,43 +140,33 @@ class SHA512:
             self._state = list(_sha512_cy.compress(self._state, block))
             return
 
-        # SHA-512 reads each group of 8 bytes as one big-endian 64-bit word.
-        # A block starts with 16 words, then the schedule is expanded to 80.
-        # struct.unpack reads all sixteen big-endian 64-bit words in C.
+        # Parse the block as sixteen big-endian 64-bit words.
         w = list(struct.unpack(">16Q", block))
         mask = MASK
         for i in range(16, 80):
             x, y = w[i - 15], w[i - 2]
-            # Small sigma functions mix earlier schedule words using rotate
-            # and shift operations. Inline rotations avoid a Python function
-            # call for each rotation, which matters across millions of rounds.
+            # Expand the message schedule with SHA-512's small sigma functions.
             s0 = ((x >> 1) | (x << 63)) ^ ((x >> 8) | (x << 56)) ^ (x >> 7)
             s1 = ((y >> 19) | (y << 45)) ^ ((y >> 61) | (y << 3)) ^ (y >> 6)
             w.append((w[i - 16] + s0 + w[i - 7] + s1) & mask)
 
-        # Work on temporary copies. The running hash state is updated only
-        # after all 80 rounds have finished.
+        # Keep working words local, then add them to the state after 80 rounds.
         a, b, c, d, e, f, g, h = self._state
         constants = _K
         for i in range(80):
-            # Ch chooses bits from f or g based on e. Maj returns the bit
-            # value shared by at least two of a, b, and c.
-            # Big sigma functions use different rotations to mix each word.
+            # SHA-512 choose, majority, and big sigma functions.
             big1 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
             choose = (e & f) ^ (~e & g)
-            # Keep these intermediate sums unbounded. The values are reduced
-            # to 64 bits when they are placed into next_a and next_e below.
+            # Mask when writing the next state words.
             t1 = h + big1 + choose + constants[i] + w[i]
             big0 = ((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30)) ^ ((a >> 39) | (a << 25))
             majority = (a & b) ^ (a & c) ^ (b & c)
             t2 = big0 + majority
-            # Shift the working words and feed this round's results into a/e.
             next_a = (t1 + t2) & mask
             next_e = (d + t1) & mask
             h, g, f, e, d, c, b, a = g, f, e, next_e, c, b, a, next_a
 
 
-        # Add the round result back into the running state modulo 2**64.
         old_state = self._state
         self._state = [
             (old_state[0] + a) & mask,
@@ -200,18 +180,15 @@ class SHA512:
         ]
 
     def digest(self) -> bytes:
-        # Finalizing a copy means callers can request a digest without
-        # changing this object or preventing additional update() calls.
+        # Finalize a copy so this hasher remains reusable.
         copy = SHA512.__new__(SHA512)
         copy._state = self._state.copy()
         copy._buffer = self._buffer.copy()
         copy._length = self._length
-        # Append a single 1 bit (0x80), then zeros until the final 16 bytes
-        # of the padded block can hold the original 128-bit message length.
+        # Append the 1 bit, zero padding, and original 128-bit message length.
         padding = b"\x80" + b"\0" * ((111 - len(copy._buffer)) % 128) + copy._length.to_bytes(16, "big")
         copy.update(padding)
-        # The eight 64-bit state words form the 512-bit (64-byte) digest.
-        # Pack the eight final 64-bit words into the 64-byte digest in C.
+        # Pack the eight final words into the 64-byte digest.
         return struct.pack(">8Q", *copy._state)
 
     def hexdigest(self) -> str:
@@ -226,7 +203,7 @@ def hash_file(path: str, chunk_size: int = 1024 * 1024, show_progress: bool = Fa
         raise ValueError("chunk_size must be greater than zero")
 
     hasher = SHA512()
-    total_size = os.path.getsize(path)  # Used to calculate progress percentage.
+    total_size = os.path.getsize(path)
     processed = 0
     bar_width = 30
 
@@ -235,8 +212,7 @@ def hash_file(path: str, chunk_size: int = 1024 * 1024, show_progress: bool = Fa
             hasher.update(chunk)
             processed += len(chunk)
             if show_progress:
-                # Print to stderr so stdout can still be redirected to a file
-                # containing only the final digest.
+                # Keep progress separate from digest output.
                 percent = processed / total_size if total_size else 1.0
                 filled = int(bar_width * percent)
                 bar = "=" * filled + "-" * (bar_width - filled)

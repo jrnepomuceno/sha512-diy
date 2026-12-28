@@ -85,8 +85,7 @@ cdef void _compress_many_bytes(
     cdef int i
 
     for block_offset in range(0, data_length, 128):
-        # Parse each 8-byte group directly from the chunk without making a
-        # Python bytes slice or calling struct.unpack for every block.
+        # Read big-endian words directly from the input buffer.
         for i in range(16):
             byte_offset = block_offset + i * 8
             w[i] = (
@@ -109,8 +108,7 @@ def compress_many(state, data):
     cdef const unsigned char[:] data_view = data
     cdef int i
 
-    # The unchecked C loop below reads complete 128-byte blocks. Reject bad
-    # lengths before releasing the GIL so it cannot read beyond the buffer.
+    # Validate before the bounds-check-free C loop.
     if data_view.shape[0] % 128 != 0:
         raise ValueError("data length must be a multiple of 128 bytes")
 
